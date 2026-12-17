@@ -29,15 +29,51 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install Android SDK
+      - name: Repair Android SDK
         run: |
-          sdkmanager --install "platforms;android-36"
-          sdkmanager --install "build-tools;36.0.0"
-          sdkmanager --install "ndk;27.2.12479018"
-          sdkmanager --install "cmake;3.22.1"
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+
+          if [ -z "$SDK_ROOT" ]; then
+            echo "Android SDK path not found"
+            exit 1
+          fi
+
+          mkdir -p "$SDK_ROOT/cmdline-tools"
+
+          if [ ! -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            echo "Installing Android command line tools"
+            sdkmanager --install "cmdline-tools;latest"
+          fi
+
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f | head -n 1)"
+          fi
+
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "sdkmanager not found"
+            exit 1
+          fi
+
+          echo "Using sdkmanager: $SDKMANAGER"
+          "$SDKMANAGER" --version
+
+          echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
 
       - name: Accept Android licenses
-        run: yes | sdkmanager --licenses
+        run: |
+          yes | "$SDKMANAGER" --licenses || true
+
+      - name: Install Android SDK components
+        run: |
+          "$SDKMANAGER" --install "platforms;android-36"
+          "$SDKMANAGER" --install "build-tools;36.0.0"
+          "$SDKMANAGER" --install "ndk;27.2.12479018"
+          "$SDKMANAGER" --install "cmake;3.22.1"
 
       - name: Make Gradle executable
         run: chmod +x gradlew
@@ -48,14 +84,18 @@ jobs:
       - name: Find and rename APK
         run: |
           mkdir -p release
+
           APK=$(find . -type f -path "*/build/outputs/apk/*" -name "*.apk" | head -n 1)
+
           if [ -z "$APK" ]; then
             echo "APK not found"
             exit 1
           fi
+
+          echo "Found APK: $APK"
           cp "$APK" release/TelegramFlow.apk
 
-      - name: Upload APK
+      - name: Upload TelegramFlow APK
         uses: actions/upload-artifact@v4
         with:
           name: TelegramFlow-APK
