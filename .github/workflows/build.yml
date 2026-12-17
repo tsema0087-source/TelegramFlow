@@ -52,12 +52,23 @@ jobs:
           ANDROID_HOME: ${{ runner.temp }}/android-sdk
           ANDROID_SDK_ROOT: ${{ runner.temp }}/android-sdk
         run: |
-          sdkmanager --sdk_root="$ANDROID_HOME" \
-            "platform-tools" \
-            "platforms;android-36" \
-            "build-tools;36.0.0" \
-            "ndk;27.2.12479018" \
-            "cmake;3.22.1"
+          for attempt in 1 2 3; do
+            echo "Installing Android SDK packages (attempt $attempt/3)"
+            if sdkmanager --install --sdk_root="$ANDROID_HOME" \
+              "platform-tools" \
+              "platforms;android-36" \
+              "build-tools;36.0.0" \
+              "ndk;27.2.12479018" \
+              "cmake;3.22.1"; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "SDK package download failed; clearing partial archives before retry"
+              rm -rf "$ANDROID_HOME/temp" "$ANDROID_HOME/build-tools/36.0.0" "$HOME/.android/cache"
+              sleep $((attempt * 15))
+            fi
+          done
+          exit 1
 
       - name: Build TelegramFlow APK
         env:
