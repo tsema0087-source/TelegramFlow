@@ -13,6 +13,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
 
+    env:
+      ANDROID_HOME: ${{ runner.temp }}/android-sdk
+      ANDROID_SDK_ROOT: ${{ runner.temp }}/android-sdk
+
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -24,64 +28,43 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Repair Android SDK
+      - name: Install Android Command Line Tools
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          cd "$RUNNER_TEMP"
 
-          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          curl -fL \
+            https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip \
+            -o android-tools.zip
 
-          if [ -z "$SDK_ROOT" ]; then
-            echo "Android SDK path not found"
-            exit 1
-          fi
+          unzip -q android-tools.zip
 
-          mkdir -p "$SDK_ROOT/cmdline-tools"
+          mkdir -p "$ANDROID_HOME/cmdline-tools/latest"
 
-          if [ ! -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
-            echo "Installing Android command line tools"
-            sdkmanager --install "cmdline-tools;latest"
-          fi
+          mv cmdline-tools/* "$ANDROID_HOME/cmdline-tools/latest/"
 
-          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 
-          if [ ! -x "$SDKMANAGER" ]; then
-            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f | head -n 1)"
-          fi
-
-          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
-            echo "sdkmanager not found"
-            exit 1
-          fi
-
-          echo "Using sdkmanager: $SDKMANAGER"
-          "$SDKMANAGER" --version
-
-          echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
-
-      - name: Accept Android licenses
+      - name: Accept Android Licenses
         run: |
-          yes | "$SDKMANAGER" --licenses || true
+          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses || true
 
-      - name: Install Android SDK components
+      - name: Install Android SDK Packages
         run: |
-          "$SDKMANAGER" --install "platforms;android-36"
-          "$SDKMANAGER" --install "build-tools;36.0.0"
-          "$SDKMANAGER" --install "ndk;27.2.12479018"
-          "$SDKMANAGER" --install "cmake;3.22.1"
+          sdkmanager --sdk_root="$ANDROID_HOME" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
 
-      - name: Make Gradle executable
+      - name: Setup Gradle
         run: chmod +x gradlew
 
       - name: Build TelegramFlow APK
         run: ./gradlew assembleAfatDebug --stacktrace
 
-      - name: Find and rename APK
+      - name: Find APK
         run: |
           mkdir -p release
 
@@ -92,7 +75,6 @@ jobs:
             exit 1
           fi
 
-          echo "Found APK: $APK"
           cp "$APK" release/TelegramFlow.apk
 
       - name: Upload TelegramFlow APK
