@@ -1,3 +1,4 @@
+```yaml
 name: Build TelegramFlow APK
 
 on:
@@ -5,6 +6,9 @@ on:
   push:
     branches:
       - main
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -21,12 +25,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install Android SDK
+      - name: Install Android SDK components
         run: |
+          yes | sdkmanager --licenses
           sdkmanager "platforms;android-36"
           sdkmanager "build-tools;36.0.0"
           sdkmanager "ndk;27.2.12479018"
@@ -36,13 +42,23 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build TelegramFlow APK
-        run: |
-          ./gradlew assembleAfatDebug --stacktrace
+        run: ./gradlew assembleAfatDebug --stacktrace
 
-      - name: Upload APK
+      - name: Rename APK
+        run: |
+          APK=$(find TMessagesProj_App/build/outputs/apk -name "*.apk" | head -n 1)
+          if [ -z "$APK" ]; then
+            echo "APK not found!"
+            exit 1
+          fi
+          mkdir -p release
+          cp "$APK" release/TelegramFlow.apk
+
+      - name: Upload TelegramFlow APK
         uses: actions/upload-artifact@v4
         with:
           name: TelegramFlow-APK
-          path: TMessagesProj_App/build/outputs/apk/**/*.apk
+          path: release/TelegramFlow.apk
           if-no-files-found: error
           retention-days: 7
+```
