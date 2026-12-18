@@ -20,17 +20,37 @@ jobs:
           submodules: recursive
 
       # The source archive used to seed TelegramFlow preserves .gitmodules but
-      # not Git's submodule entries. In that case checkout cannot populate the
-      # Media3 fork, which Gradle includes from settings.gradle before the build.
-      - name: Restore Media3 source
+      # not Git's submodule entries. Checkout therefore cannot populate these
+      # sources, even with submodules: recursive.
+      - name: Restore missing submodule sources
         run: |
-          if [ ! -f TMessagesProj_Modules/media/build-logic-settings/settings.gradle.kts ] \
-            && [ ! -f TMessagesProj_Modules/media/build-logic-settings/settings.gradle ]; then
-            rm -rf TMessagesProj_Modules/media
-            git clone --depth 1 https://github.com/Arseny271/media.git TMessagesProj_Modules/media
-          fi
-          test -f TMessagesProj_Modules/media/build-logic-settings/settings.gradle.kts \
-            -o -f TMessagesProj_Modules/media/build-logic-settings/settings.gradle
+          python3 - <<'PY'
+          import configparser
+          import os
+          import shutil
+          import subprocess
+
+          config = configparser.ConfigParser()
+          config.read('.gitmodules')
+          for section in config.sections():
+              path = config.get(section, 'path', fallback='').strip()
+              url = config.get(section, 'url', fallback='').strip()
+              if not path or not url:
+                  continue
+              if os.path.isdir(path) and os.listdir(path):
+                  continue
+
+              if os.path.exists(path):
+                  shutil.rmtree(path)
+              os.makedirs(os.path.dirname(path), exist_ok=True)
+              command = ['git', 'clone', '--depth', '1']
+              branch = config.get(section, 'branch', fallback='').strip()
+              if branch:
+                  command.extend(['--branch', branch])
+              command.extend([url, path])
+              subprocess.run(command, check=True)
+          PY
+          git submodule update --init --recursive
 
       - name: Setup Java
         uses: actions/setup-java@v4
