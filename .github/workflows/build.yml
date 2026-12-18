@@ -74,7 +74,7 @@ jobs:
         env:
           ANDROID_HOME: ${{ runner.temp }}/android-sdk
           ANDROID_SDK_ROOT: ${{ runner.temp }}/android-sdk
-        run: ./gradlew :TMessagesProj_App:assembleAfatDebug --stacktrace
+        run: bash ./gradlew :TMessagesProj_App:assembleAfatDebug --stacktrace
 
       - name: Find APK
         run: |
