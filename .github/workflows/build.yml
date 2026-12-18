@@ -29,6 +29,7 @@ jobs:
           import os
           import shutil
           import subprocess
+          import tempfile
 
           config = configparser.ConfigParser()
           config.read('.gitmodules')
@@ -43,12 +44,36 @@ jobs:
               if os.path.exists(path):
                   shutil.rmtree(path)
               os.makedirs(os.path.dirname(path), exist_ok=True)
-              command = ['git', 'clone', '--depth', '1']
-              branch = config.get(section, 'branch', fallback='').strip()
-              if branch:
-                  command.extend(['--branch', branch])
-              command.extend([url, path])
-              subprocess.run(command, check=True)
+              # This ZIP has no gitlink SHAs. Resolve Media3 from the exact
+              # upstream Telegram source revision instead of cloning the
+              # moving default branch (which has become Gradle-incompatible).
+              if path == 'TMessagesProj_Modules/media':
+                  with tempfile.TemporaryDirectory() as upstream:
+                      subprocess.run(['git', 'init', '-q', upstream], check=True)
+                      subprocess.run([
+                          'git', '-C', upstream, 'fetch', '--depth', '1',
+                          'https://github.com/TelegramMessenger/Telegram-Android.git',
+                          '4a0740d'
+                      ], check=True)
+                      entry = subprocess.check_output([
+                          'git', '-C', upstream, 'ls-tree', 'FETCH_HEAD', path
+                      ], text=True).strip()
+                      fields = entry.split()
+                      if len(fields) < 3 or fields[0] != '160000':
+                          raise RuntimeError(f'No Media3 gitlink found in Telegram 13.4.6: {entry}')
+                      revision = fields[2]
+                  os.makedirs(path, exist_ok=True)
+                  subprocess.run(['git', '-C', path, 'init', '-q'], check=True)
+                  subprocess.run(['git', '-C', path, 'remote', 'add', 'origin', url], check=True)
+                  subprocess.run(['git', '-C', path, 'fetch', '--depth', '1', 'origin', revision], check=True)
+                  subprocess.run(['git', '-C', path, 'checkout', '--detach', 'FETCH_HEAD'], check=True)
+              else:
+                  command = ['git', 'clone', '--depth', '1']
+                  branch = config.get(section, 'branch', fallback='').strip()
+                  if branch:
+                      command.extend(['--branch', branch])
+                  command.extend([url, path])
+                  subprocess.run(command, check=True)
           PY
           git submodule update --init --recursive
 
