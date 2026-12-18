@@ -19,6 +19,19 @@ jobs:
         with:
           submodules: recursive
 
+      # The source archive used to seed TelegramFlow preserves .gitmodules but
+      # not Git's submodule entries. In that case checkout cannot populate the
+      # Media3 fork, which Gradle includes from settings.gradle before the build.
+      - name: Restore Media3 source
+        run: |
+          if [ ! -f TMessagesProj_Modules/media/build-logic-settings/settings.gradle.kts ] \
+            && [ ! -f TMessagesProj_Modules/media/build-logic-settings/settings.gradle ]; then
+            rm -rf TMessagesProj_Modules/media
+            git clone --depth 1 https://github.com/Arseny271/media.git TMessagesProj_Modules/media
+          fi
+          test -f TMessagesProj_Modules/media/build-logic-settings/settings.gradle.kts \
+            -o -f TMessagesProj_Modules/media/build-logic-settings/settings.gradle
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
