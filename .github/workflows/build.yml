@@ -50,23 +50,11 @@ jobs:
               # moving default branch (which has become Gradle-incompatible).
               if path == 'TMessagesProj_Modules/media':
                   request = urllib.request.Request(
-                      'https://api.github.com/repos/TelegramMessenger/Telegram-Android/git/commits/4a0740d',
+                      'https://api.github.com/repos/Arseny271/media/commits/393837e',
                       headers={'Accept': 'application/vnd.github+json', 'User-Agent': 'TelegramFlow-build'}
                   )
                   with urllib.request.urlopen(request) as response:
-                      source_commit = json.load(response)
-                  tree_request = urllib.request.Request(
-                      'https://api.github.com/repos/TelegramMessenger/Telegram-Android/git/trees/'
-                      + source_commit['tree']['sha'] + '?recursive=1',
-                      headers={'Accept': 'application/vnd.github+json', 'User-Agent': 'TelegramFlow-build'}
-                  )
-                  with urllib.request.urlopen(tree_request) as response:
-                      source_tree = json.load(response)
-                  media_entry = next((item for item in source_tree['tree']
-                                      if item['path'] == path and item['mode'] == '160000'), None)
-                  if media_entry is None:
-                      raise RuntimeError('No Media3 gitlink found in Telegram 13.4.6 source tree')
-                  revision = media_entry['sha']
+                      revision = json.load(response)['sha']
                   os.makedirs(path, exist_ok=True)
                   subprocess.run(['git', '-C', path, 'init', '-q'], check=True)
                   subprocess.run(['git', '-C', path, 'remote', 'add', 'origin', url], check=True)
